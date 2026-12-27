@@ -1,0 +1,2011 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TerraLite — 2D Sandbox</title>
+<style>
+  :root {
+    --panel: rgba(14, 18, 30, 0.84);
+    --border: rgba(255, 255, 255, 0.18);
+    --accent: #f4b942;
+    --text: #eef2ff;
+    --muted: #98a2bd;
+    --good: #4ade80;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0c1220;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text); touch-action: none;
+  }
+  canvas#game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  .hud-top-left {
+    position: fixed; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px;
+    pointer-events: none; z-index: 10;
+  }
+  .pill {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 8px; backdrop-filter: blur(6px);
+    width: fit-content; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .station-badge { color: #fde68a; border-color: rgba(253, 230, 138, 0.45); }
+
+  .hud-top-right {
+    position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column;
+    align-items: flex-end; gap: 8px; z-index: 10;
+  }
+  .hp-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 5px 10px; display: flex; align-items: center; gap: 8px; min-width: 150px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .hp-track {
+    flex: 1; height: 10px; background: rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden;
+  }
+  .hp-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #ef4444, #fb7185);
+    transition: width 0.12s ease;
+  }
+  .top-btns { display: flex; gap: 6px; }
+  .icon-btn {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 600;
+    cursor: pointer; backdrop-filter: blur(6px); transition: 0.12s;
+  }
+  .icon-btn:hover { background: rgba(34, 44, 70, 0.95); border-color: var(--accent); }
+  .icon-btn.active { border-color: var(--accent); color: var(--accent); }
+
+  .hotbar-wrap {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 10;
+  }
+  .item-label {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 3px 10px; font-size: 12px; font-weight: 600; min-height: 22px;
+    color: #fff; text-shadow: 0 1px 2px #000;
+  }
+  .hotbar {
+    display: flex; gap: 4px; background: var(--panel); padding: 5px;
+    border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+  }
+  .slot {
+    width: 44px; height: 44px; border-radius: 8px;
+    background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.12);
+    position: relative; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: transform 0.08s, border-color 0.08s;
+  }
+  .slot:hover { background: rgba(255,255,255,0.12); }
+  .slot.selected {
+    border-color: var(--accent); background: rgba(244, 185, 66, 0.2);
+    transform: translateY(-2px);
+  }
+  .slot img { width: 28px; height: 28px; image-rendering: pixelated; pointer-events: none; }
+  .slot .num {
+    position: absolute; top: 2px; left: 4px; font-size: 9px; color: var(--muted); font-weight: 700;
+  }
+  .slot .cnt {
+    position: absolute; bottom: 2px; right: 4px; font-size: 11px; font-weight: 800;
+    color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000;
+  }
+
+  .modal-panel {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(12, 16, 28, 0.94); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 16px; padding: 16px; z-index: 30; width: min(500px, 94vw);
+    max-height: 82vh; overflow-y: auto; box-shadow: 0 18px 50px rgba(0,0,0,0.7);
+    backdrop-filter: blur(10px); display: none;
+  }
+  .modal-panel.open { display: block; }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h2 { margin: 0; font-size: 16px; }
+  .close-btn {
+    background: rgba(255,255,255,0.1); border: none; color: #fff;
+    border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 700;
+  }
+  .inv-grid {
+    display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px;
+  }
+  .inv-grid .slot { width: 100%; aspect-ratio: 1; height: auto; }
+  .inv-sec-label { font-size: 11px; color: var(--muted); margin: 10px 0 5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .recipe-list { display: flex; flex-direction: column; gap: 6px; }
+  .recipe {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border-radius: 10px; background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .recipe.can { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.08); }
+  .recipe img { width: 28px; height: 28px; image-rendering: pixelated; }
+  .recipe-info { flex: 1; min-width: 0; }
+  .recipe-name { font-size: 13px; font-weight: 700; }
+  .recipe-cost { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .recipe-cost .ok { color: var(--good); }
+  .recipe-cost .miss { color: var(--bad); }
+  .craft-btn {
+    padding: 6px 12px; border-radius: 8px; border: none; font-weight: 700; font-size: 12px;
+    cursor: pointer; background: rgba(255,255,255,0.12); color: var(--muted);
+  }
+  .recipe.can .craft-btn { background: #22c55e; color: #052e16; }
+  .recipe.can .craft-btn:hover { background: #4ade80; }
+
+  .menu-actions { display: flex; flex-direction: column; gap: 8px; }
+  .menu-btn {
+    padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.08); color: var(--text); font-weight: 600;
+    font-size: 13px; cursor: pointer; text-align: left;
+  }
+  .menu-btn:hover { border-color: var(--accent); background: rgba(255,255,255,0.14); }
+  .menu-btn.danger:hover { border-color: var(--bad); color: #fecaca; }
+  .controls-hint {
+    font-size: 12px; line-height: 1.55; color: #cbd5e1;
+    background: rgba(0,0,0,0.28); padding: 10px 12px; border-radius: 10px; margin-top: 10px;
+  }
+  .controls-hint kbd {
+    background: rgba(255,255,255,0.16); border-radius: 4px; padding: 1px 5px;
+    font-family: inherit; font-size: 11px; color: #fff;
+  }
+
+  .toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.92); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 6px 14px; font-size: 13px; font-weight: 600;
+    z-index: 40; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+
+  .start-overlay {
+    position: fixed; inset: 0; background: rgba(6, 10, 20, 0.55);
+    backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center;
+    z-index: 50; padding: 16px;
+  }
+  .start-card {
+    background: rgba(12, 16, 28, 0.92); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 20px; padding: 28px 26px; width: min(400px, 96vw); text-align: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .start-card h1 {
+    margin: 0 0 6px; font-size: 32px; letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #6ee7b7, #fde047, #60a5fa);
+    -webkit-background-clip: text; color: transparent;
+  }
+  .start-card p { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+  .start-btns { display: flex; flex-direction: column; gap: 10px; }
+  .primary-btn {
+    padding: 12px 18px; border-radius: 12px; border: none;
+    background: linear-gradient(90deg, #22c55e, #10b981); color: #052e16;
+    font-weight: 800; font-size: 15px; cursor: pointer; transition: transform 0.1s;
+  }
+  .primary-btn:hover { transform: scale(1.02); }
+  .sec-btn {
+    padding: 10px 18px; border-radius: 12px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.08); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
+  }
+  .sec-btn:hover { border-color: var(--accent); }
+
+  .touch-controls {
+    position: fixed; inset: auto 0 68px 0; display: none; justify-content: space-between;
+    padding: 0 12px; pointer-events: none; z-index: 15;
+  }
+  .touch-group { display: flex; gap: 8px; pointer-events: auto; }
+  .t-btn {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(14, 18, 30, 0.7); border: 1px solid rgba(255,255,255,0.28);
+    color: #fff; font-size: 18px; font-weight: 700; display: flex;
+    align-items: center; justify-content: center; backdrop-filter: blur(4px);
+  }
+  .t-btn.mode { width: auto; border-radius: 14px; padding: 0 12px; font-size: 12px; }
+  body.touch .touch-controls { display: flex; }
+
+  @media (max-width: 640px) {
+    .slot { width: 34px; height: 34px; }
+    .slot img { width: 22px; height: 22px; }
+    .slot .cnt { font-size: 9px; }
+    .hp-bar { min-width: 118px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud-top-left" id="hudLeft" style="display:none">
+  <div class="pill">
+    <span id="timeText">☀️ День 1 • 08:00</span>
+    <span style="color:var(--muted)">|</span>
+    <span id="depthText">Поверхность</span>
+  </div>
+  <div class="pill station-badge" id="stationBadge" style="display:none"></div>
+</div>
+
+<div class="hud-top-right" id="hudRight" style="display:none">
+  <div class="hp-bar">
+    <span style="font-size:13px">❤️</span>
+    <div class="hp-track"><div class="hp-fill" id="hpFill"></div></div>
+    <span id="hpText" style="font-size:12px;font-weight:700;min-width:26px;text-align:right">100</span>
+  </div>
+  <div class="top-btns">
+    <button class="icon-btn" id="btnCraft">🔨 Крафт (C)</button>
+    <button class="icon-btn" id="btnInv">🎒 Рюкзак (I)</button>
+    <button class="icon-btn" id="btnMenu">⚙ Мир</button>
+    <button class="icon-btn" id="btnMute">🔊</button>
+  </div>
+</div>
+
+<div class="hotbar-wrap" id="hotbarWrap" style="display:none">
+  <div class="item-label" id="itemLabel"></div>
+  <div class="hotbar" id="hotbar"></div>
+</div>
+
+<div class="touch-controls" id="touchControls">
+  <div class="touch-group">
+    <button class="t-btn" data-key="left">◀</button>
+    <button class="t-btn" data-key="right">▶</button>
+    <button class="t-btn" data-key="down">▼</button>
+  </div>
+  <div class="touch-group">
+    <button class="t-btn mode" id="touchModeBtn">⛏ Копать</button>
+    <button class="t-btn" data-key="jump">▲</button>
+  </div>
+</div>
+
+<div class="modal-panel" id="craftModal">
+  <div class="modal-head">
+    <h2>🔨 Крафт</h2>
+    <button class="close-btn" data-close="craftModal">✕</button>
+  </div>
+  <div id="craftStationHint" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+  <div class="recipe-list" id="recipeList"></div>
+</div>
+
+<div class="modal-panel" id="invModal">
+  <div class="modal-head">
+    <h2>🎒 Инвентарь (клик по двум слотам — обмен)</h2>
+    <button class="close-btn" data-close="invModal">✕</button>
+  </div>
+  <div class="inv-sec-label">Панель быстрого доступа (1–9)</div>
+  <div class="inv-grid" id="invHotbar"></div>
+  <div class="inv-sec-label">Рюкзак</div>
+  <div class="inv-grid" id="invBag"></div>
+  <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px">
+    <button class="icon-btn" id="btnDropSelected">Выкинуть выбранное</button>
+  </div>
+</div>
+
+<div class="modal-panel" id="menuModal">
+  <div class="modal-head">
+    <h2>⚙ Мир и сохранения</h2>
+    <button class="close-btn" data-close="menuModal">✕</button>
+  </div>
+  <div class="menu-actions">
+    <button class="menu-btn" id="btnSaveNow">💾 Сохранить сейчас (в браузер)</button>
+    <button class="menu-btn" id="btnExport">⬇️ Скачать файл мира (.json)</button>
+    <button class="menu-btn" id="btnImport">⬆️ Загрузить файл мира (.json)</button>
+    <button class="menu-btn" id="btnRespawn">🏠 Телепорт на спавн</button>
+    <button class="menu-btn" id="btnToggleTouch">📱 Показать/скрыть кнопки телефона</button>
+    <button class="menu-btn danger" id="btnNewWorld">🗑 Создать новый мир</button>
+  </div>
+  <input type="file" id="importFile" accept=".json" style="display:none">
+  <div class="controls-hint">
+    <b>Управление:</b><br>
+    <kbd>A</kbd>/<kbd>D</kbd> или стрелки — ходьба &nbsp;•&nbsp; <kbd>W</kbd>/<kbd>Space</kbd> — прыжок &nbsp;•&nbsp; <kbd>S</kbd> — спуск с платформ<br>
+    <b>ЛКМ</b> — копать / атаковать / выпить зелье<br>
+    <b>ПКМ</b> — ставить блок или стену (с киркой в руке ставит факел!)<br>
+    <kbd>1</kbd>–<kbd>9</kbd> / колёсико — выбор слота &nbsp;•&nbsp; <kbd>C</kbd> — крафт &nbsp;•&nbsp; <kbd>I</kbd> — рюкзак
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="start-overlay" id="startOverlay">
+  <div class="start-card">
+    <h1>TerraLite</h1>
+    <p>2D-песочница для браузера • Этап 1 (ядро мира, крафт и пещеры)</p>
+    <div class="start-btns">
+      <button class="primary-btn" id="btnContinue" style="display:none">▶ Продолжить мир</button>
+      <button class="primary-btn" id="btnStartNew">✨ Новый мир</button>
+      <button class="sec-btn" id="btnStartImport">⬆️ Загрузить сейв (.json)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ===== КОНСТАНТЫ МИРА =====
+  const TILE = 28;
+  const WORLD_W = 200;
+  const WORLD_H = 100;
+  const SAVE_KEY = 'terralite_save_v1';
+  const REACH_TILES = 5.8;
+  const DAY_LENGTH = 180; // секунд на полные сутки
+
+  const T = {
+    AIR: 0, DIRT: 1, GRASS: 2, STONE: 3, BEDROCK: 4,
+    COAL: 5, COPPER: 6, IRON: 7, GOLD: 8, CRYSTAL: 9,
+    TRUNK: 10, LEAF: 11, PLANKS: 12, TORCH: 13, PLATFORM: 14,
+    WORKBENCH: 15, FURNACE: 16, BRICK: 17
+  };
+
+  const BG = { NONE: 0, DIRT: 1, STONE: 2, WOOD: 3 };
+
+  const TILE_INFO = {
+    [T.AIR]:       { name: 'Воздух', solid: false, hp: 0, drop: null },
+    [T.DIRT]:      { name: 'Земля', solid: true, hp: 0.6, minTier: 0, drop: 'dirt' },
+    [T.GRASS]:     { name: 'Трава', solid: true, hp: 0.65, minTier: 0, drop: 'dirt' },
+    [T.STONE]:     { name: 'Камень', solid: true, hp: 1.35, minTier: 0, drop: 'stone' },
+    [T.BEDROCK]:   { name: 'Коренная порода', solid: true, hp: Infinity, minTier: 99, drop: null },
+    [T.COAL]:      { name: 'Угольная руда', solid: true, hp: 1.4, minTier: 0, drop: 'coal' },
+    [T.COPPER]:    { name: 'Медная руда', solid: true, hp: 1.7, minTier: 0.9, drop: 'copper_ore' },
+    [T.IRON]:      { name: 'Железная руда', solid: true, hp: 2.3, minTier: 1.4, drop: 'iron_ore' },
+    [T.GOLD]:      { name: 'Золотая руда', solid: true, hp: 3.1, minTier: 2.0, drop: 'gold_ore' },
+    [T.CRYSTAL]:   { name: 'Кристалл', solid: true, hp: 4.0, minTier: 2.7, drop: 'crystal' },
+    [T.TRUNK]:     { name: 'Ствол дерева', solid: false, hp: 0.8, minTier: 0, drop: 'wood' },
+    [T.LEAF]:      { name: 'Листва', solid: false, hp: 0.25, minTier: 0, drop: null },
+    [T.PLANKS]:    { name: 'Доски', solid: true, hp: 0.9, minTier: 0, drop: 'planks' },
+    [T.TORCH]:     { name: 'Факел', solid: false, hp: 0.25, minTier: 0, drop: 'torch' },
+    [T.PLATFORM]:  { name: 'Платформа', solid: false, oneWay: true, hp: 0.4, minTier: 0, drop: 'platform' },
+    [T.WORKBENCH]: { name: 'Верстак', solid: false, hp: 0.5, minTier: 0, drop: 'workbench' },
+    [T.FURNACE]:   { name: 'Печь', solid: false, hp: 0.8, minTier: 0, drop: 'furnace' },
+    [T.BRICK]:     { name: 'Кирпич', solid: true, hp: 1.6, minTier: 0, drop: 'brick' },
+  };
+
+  const ITEMS = {
+    dirt:         { name: 'Земля', max: 999, place: T.DIRT, color: '#7d5233' },
+    stone:        { name: 'Камень', max: 999, place: T.STONE, color: '#7a828f' },
+    planks:       { name: 'Доски', max: 999, place: T.PLANKS, color: '#b57b42' },
+    brick:        { name: 'Каменный кирпич', max: 999, place: T.BRICK, color: '#6b7280' },
+    wood_wall:    { name: 'Дерев. стена (фон)', max: 999, wall: BG.WOOD, color: '#6c4424' },
+    platform:     { name: 'Платформа', max: 999, place: T.PLATFORM, color: '#c48f52' },
+    torch:        { name: 'Факел', max: 999, place: T.TORCH, color: '#fbbf24' },
+    workbench:    { name: 'Верстак', max: 99, place: T.WORKBENCH, color: '#a1622a' },
+    furnace:      { name: 'Печь', max: 99, place: T.FURNACE, color: '#64748b' },
+
+    wood:         { name: 'Древесина', max: 999, color: '#8f5932' },
+    coal:         { name: 'Уголь', max: 999, color: '#272c38' },
+    copper_ore:   { name: 'Медная руда', max: 999, color: '#d97742' },
+    iron_ore:     { name: 'Железная руда', max: 999, color: '#b8c4d4' },
+    gold_ore:     { name: 'Золотая руда', max: 999, color: '#facc15' },
+    crystal:      { name: 'Кристалл', max: 999, color: '#c084fc' },
+    copper_bar:   { name: 'Медный слиток', max: 999, color: '#e07a3d' },
+    iron_bar:     { name: 'Железный слиток', max: 999, color: '#cbd5e1' },
+    gold_bar:     { name: 'Золотой слиток', max: 999, color: '#fbbf24' },
+    gel:          { name: 'Гель', max: 999, color: '#38bdf8' },
+    potion:       { name: 'Зелье здоровья (+45)', max: 30, heal: 45, color: '#f43f5e' },
+
+    pick_wood:    { name: 'Дерев. кирка', max: 1, type: 'pick', power: 1.0, dmg: 6, color: '#b57b42' },
+    pick_stone:   { name: 'Каменная кирка', max: 1, type: 'pick', power: 1.55, dmg: 8, color: '#94a3b8' },
+    pick_copper:  { name: 'Медная кирка', max: 1, type: 'pick', power: 2.15, dmg: 10, color: '#e07a3d' },
+    pick_iron:    { name: 'Железная кирка', max: 1, type: 'pick', power: 2.9, dmg: 12, color: '#e2e8f0' },
+    pick_gold:    { name: 'Золотая кирка', max: 1, type: 'pick', power: 4.1, dmg: 15, color: '#facc15' },
+
+    sword_wood:   { name: 'Дерев. меч', max: 1, type: 'sword', dmg: 14, color: '#b57b42' },
+    sword_stone:  { name: 'Каменный меч', max: 1, type: 'sword', dmg: 20, color: '#94a3b8' },
+    sword_copper: { name: 'Медный меч', max: 1, type: 'sword', dmg: 28, color: '#e07a3d' },
+    sword_iron:   { name: 'Железный меч', max: 1, type: 'sword', dmg: 38, color: '#e2e8f0' },
+    sword_gold:   { name: 'Золотой меч', max: 1, type: 'sword', dmg: 50, color: '#facc15' },
+    sword_crystal:{ name: 'Кристальный клинок', max: 1, type: 'sword', dmg: 74, color: '#c084fc' },
+  };
+
+  const RECIPES = [
+    { out: 'planks', qty: 4, cost: { wood: 1 } },
+    { out: 'platform', qty: 4, cost: { wood: 1 } },
+    { out: 'wood_wall', qty: 4, cost: { wood: 1 } },
+    { out: 'torch', qty: 4, cost: { wood: 1, coal: 1 } },
+    { out: 'torch', qty: 4, cost: { wood: 1, gel: 1 } },
+    { out: 'torch', qty: 2, cost: { wood: 2 } },
+    { out: 'potion', qty: 2, cost: { gel: 3, wood: 1 } },
+    { out: 'potion', qty: 3, cost: { gel: 2, crystal: 1 } },
+    { out: 'brick', qty: 4, cost: { stone: 2 } },
+    { out: 'workbench', qty: 1, cost: { wood: 8 } },
+    { out: 'furnace', qty: 1, cost: { stone: 14, wood: 4, torch: 3 }, station: 'workbench' },
+    { out: 'copper_bar', qty: 1, cost: { copper_ore: 3 }, station: 'furnace' },
+    { out: 'iron_bar', qty: 1, cost: { iron_ore: 3 }, station: 'furnace' },
+    { out: 'gold_bar', qty: 1, cost: { gold_ore: 3 }, station: 'furnace' },
+    { out: 'pick_stone', qty: 1, cost: { stone: 8, wood: 4 }, station: 'workbench' },
+    { out: 'sword_stone', qty: 1, cost: { stone: 7, wood: 3 }, station: 'workbench' },
+    { out: 'pick_copper', qty: 1, cost: { copper_bar: 6, wood: 4 }, station: 'workbench' },
+    { out: 'sword_copper', qty: 1, cost: { copper_bar: 5, wood: 3 }, station: 'workbench' },
+    { out: 'pick_iron', qty: 1, cost: { iron_bar: 7, wood: 4 }, station: 'workbench' },
+    { out: 'sword_iron', qty: 1, cost: { iron_bar: 6, wood: 3 }, station: 'workbench' },
+    { out: 'pick_gold', qty: 1, cost: { gold_bar: 8, wood: 4 }, station: 'workbench' },
+    { out: 'sword_gold', qty: 1, cost: { gold_bar: 7, wood: 3 }, station: 'workbench' },
+    { out: 'sword_crystal', qty: 1, cost: { crystal: 6, gold_bar: 6 }, station: 'workbench' },
+  ];
+
+  // ===== ЗВУК (Web Audio) =====
+  let audioCtx = null;
+  let muted = false;
+  function unlockAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function sfx(freq, dur = 0.08, type = 'triangle', vol = 0.07, slide = 0) {
+    if (muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  }
+
+  // ===== ГЕНЕРАЦИЯ ТЕКСТУР И ИКОНОК =====
+  const tileTex = {};
+  const iconCache = {};
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
+  }
+
+  function hash2(x, y, s = 1337) {
+    let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
+    n = (n ^ (n >>> 13)) >>> 0;
+    n = Math.imul(n, 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function buildTileTextures() {
+    const build = (id, fn) => {
+      const c = makeCanvas(16, 16);
+      const x = c.getContext('2d');
+      fn(x);
+      tileTex[id] = c;
+    };
+
+    build(T.DIRT, g => {
+      g.fillStyle = '#75492b'; g.fillRect(0, 0, 16, 16);
+      for (let i = 0; i < 42; i++) {
+        const px = (hash2(i, 1) * 16) | 0, py = (hash2(i, 2) * 16) | 0;
+        g.fillStyle = i % 3 === 0 ? '#5c381f' : (i % 3 === 1 ? '#8c5a37' : '#6a4024');
+        g.fillRect(px, py, (hash2(i, 3) > 0.7 ? 2 : 1), 1);
+      }
+    });
+
+    build(T.GRASS, g => {
+      g.drawImage(tileTex[T.DIRT], 0, 0);
+      g.fillStyle = '#38a146'; g.fillRect(0, 0, 16, 4);
+      g.fillStyle = '#52c45d'; g.fillRect(0, 0, 16, 2);
+      for (let x = 0; x < 16; x++) {
+        const h = 3 + ((hash2(x, 9) * 4) | 0);
+        g.fillStyle = x % 2 ? '#2f8a3b' : '#43b352';
+        g.fillRect(x, 2, 1, h);
+      }
+    });
+
+    build(T.STONE, g => {
+      g.fillStyle = '#6f7785'; g.fillRect(0, 0, 16, 16);
+      for (let i = 0; i < 36; i++) {
+        const px = (hash2(i, 11) * 15) | 0, py = (hash2(i, 12) * 15) | 0;
+        g.fillStyle = i % 2 === 0 ? '#5b6270' : '#858e9e';
+        g.fillRect(px, py, 2, 1);
+      }
+      g.fillStyle = '#4c525e';
+      g.fillRect(2, 6, 5, 1); g.fillRect(9, 11, 5, 1);
+    });
+
+    build(T.BEDROCK, g => {
+      g.fillStyle = '#1f232c'; g.fillRect(0, 0, 16, 16);
+      for (let i = 0; i < 45; i++) {
+        g.fillStyle = i % 3 === 0 ? '#0d0f14' : (i % 3 === 1 ? '#363c4a' : '#2a2f3b');
+        g.fillRect((hash2(i, 21) * 16) | 0, (hash2(i, 22) * 16) | 0, 2, 2);
+      }
+    });
+
+    const oreTex = (id, c1, c2) => build(id, g => {
+      g.drawImage(tileTex[T.STONE], 0, 0);
+      const pts = [[3,3],[10,2],[6,8],[12,9],[3,12],[9,13]];
+      pts.forEach(([px, py], i) => {
+        g.fillStyle = c1; g.fillRect(px, py, 3, 2);
+        g.fillStyle = c2; g.fillRect(px + (i % 2), py, 2, 1);
+      });
+    });
+    oreTex(T.COAL, '#171b24', '#333a4a');
+    oreTex(T.COPPER, '#b85a27', '#f09459');
+    oreTex(T.IRON, '#98a6ba', '#e5ecf5');
+    oreTex(T.GOLD, '#ca8a04', '#fef08a');
+    oreTex(T.CRYSTAL, '#9333ea', '#e879f9');
+
+    build(T.TRUNK, g => {
+      g.fillStyle = '#6c4223'; g.fillRect(3, 0, 10, 16);
+      g.fillStyle = '#85532e'; g.fillRect(5, 0, 2, 16); g.fillRect(10, 0, 1, 16);
+      g.fillStyle = '#4e2f18'; g.fillRect(3, 0, 1, 16); g.fillRect(12, 0, 1, 16);
+    });
+
+    build(T.LEAF, g => {
+      g.fillStyle = '#257034'; g.fillRect(0, 0, 16, 16);
+      for (let i = 0; i < 40; i++) {
+        g.fillStyle = i % 3 === 0 ? '#1b5426' : (i % 3 === 1 ? '#369948' : '#4cc262');
+        g.fillRect((hash2(i, 41) * 15) | 0, (hash2(i, 42) * 15) | 0, 2, 2);
+      }
+    });
+
+    build(T.PLANKS, g => {
+      g.fillStyle = '#a66f3a'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#855427';
+      g.fillRect(0, 3, 16, 1); g.fillRect(0, 7, 16, 1); g.fillRect(0, 11, 16, 1); g.fillRect(0, 15, 16, 1);
+      g.fillRect(7, 0, 1, 4); g.fillRect(3, 4, 1, 4); g.fillRect(12, 8, 1, 4); g.fillRect(6, 12, 1, 4);
+      g.fillStyle = '#bf864e'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 8, 16, 1);
+    });
+
+    build(T.BRICK, g => {
+      g.fillStyle = '#525866'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#737c8f';
+      g.fillRect(0, 0, 7, 3); g.fillRect(8, 0, 8, 3);
+      g.fillRect(0, 4, 3, 3); g.fillRect(4, 4, 7, 3); g.fillRect(12, 4, 4, 3);
+      g.fillRect(0, 8, 7, 3); g.fillRect(8, 8, 8, 3);
+      g.fillRect(0, 12, 3, 3); g.fillRect(4, 12, 7, 3); g.fillRect(12, 12, 4, 3);
+    });
+
+    build(T.PLATFORM, g => {
+      g.fillStyle = '#b57b42'; g.fillRect(0, 0, 16, 5);
+      g.fillStyle = '#d49a5d'; g.fillRect(0, 0, 16, 2);
+      g.fillStyle = '#6c4223'; g.fillRect(0, 4, 16, 1); g.fillRect(2, 5, 2, 3); g.fillRect(12, 5, 2, 3);
+    });
+
+    build(T.TORCH, g => {
+      g.fillStyle = '#6c4223'; g.fillRect(7, 6, 2, 10);
+      g.fillStyle = '#f97316'; g.fillRect(6, 3, 4, 4);
+      g.fillStyle = '#fde047'; g.fillRect(7, 2, 2, 3);
+      g.fillStyle = '#fffbeb'; g.fillRect(7, 4, 2, 1);
+    });
+
+    build(T.WORKBENCH, g => {
+      g.fillStyle = '#6c4223'; g.fillRect(2, 9, 2, 7); g.fillRect(12, 9, 2, 7);
+      g.fillStyle = '#855427'; g.fillRect(1, 6, 14, 4);
+      g.fillStyle = '#c48f52'; g.fillRect(0, 4, 16, 3);
+      g.fillStyle = '#94a3b8'; g.fillRect(3, 5, 4, 1); g.fillRect(10, 5, 3, 1);
+    });
+
+    build(T.FURNACE, g => {
+      g.fillStyle = '#475569'; g.fillRect(1, 4, 14, 12);
+      g.fillStyle = '#64748b'; g.fillRect(2, 3, 12, 3); g.fillRect(5, 0, 6, 4);
+      g.fillStyle = '#1e293b'; g.fillRect(4, 9, 8, 7);
+      g.fillStyle = '#f97316'; g.fillRect(5, 11, 6, 4);
+      g.fillStyle = '#fde047'; g.fillRect(6, 12, 4, 3);
+    });
+  }
+
+  function getItemIcon(id) {
+    if (iconCache[id]) return iconCache[id];
+    const item = ITEMS[id];
+    const c = makeCanvas(24, 24);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+
+    if (item.place && tileTex[item.place]) {
+      g.drawImage(tileTex[item.place], 3, 3, 18, 18);
+    } else if (id === 'wood_wall') {
+      g.fillStyle = '#5c381f'; g.fillRect(3, 3, 18, 18);
+      g.fillStyle = '#462915';
+      g.fillRect(3, 8, 18, 1); g.fillRect(3, 14, 18, 1);
+    } else if (item.type === 'pick') {
+      g.strokeStyle = '#784824'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(5, 19); g.lineTo(17, 7); g.stroke();
+      g.strokeStyle = item.color; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(10, 4); g.lineTo(19, 13); g.stroke();
+      g.fillStyle = '#fff8'; g.fillRect(13, 5, 3, 2);
+    } else if (item.type === 'sword') {
+      g.strokeStyle = item.color; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(8, 16); g.lineTo(20, 4); g.stroke();
+      g.strokeStyle = '#6c4223'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(4, 20); g.lineTo(9, 15); g.stroke();
+      g.strokeStyle = '#facc15'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(6, 12); g.lineTo(12, 18); g.stroke();
+    } else if (id === 'wood') {
+      g.fillStyle = '#754422'; g.fillRect(3, 9, 18, 8);
+      g.fillStyle = '#9c6239'; g.fillRect(3, 9, 18, 3);
+      g.fillStyle = '#d4a373'; g.fillRect(18, 10, 3, 6);
+    } else if (id.endsWith('_bar')) {
+      g.fillStyle = item.color; g.fillRect(4, 9, 16, 8);
+      g.fillStyle = '#ffffff55'; g.fillRect(5, 9, 14, 3);
+      g.strokeStyle = '#00000055'; g.strokeRect(4, 9, 16, 8);
+    } else if (id === 'potion') {
+      g.fillStyle = '#e2e8f0'; g.fillRect(10, 4, 4, 4);
+      g.fillStyle = '#f43f5e'; g.beginPath(); g.arc(12, 14, 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff9'; g.fillRect(9, 10, 2, 3);
+    } else if (id === 'gel') {
+      g.fillStyle = '#38bdf8'; g.beginPath(); g.arc(12, 14, 6, Math.PI, 0); g.lineTo(18, 18); g.lineTo(6, 18); g.closePath(); g.fill();
+      g.fillStyle = '#e0f2fe'; g.fillRect(9, 10, 2, 2);
+    } else if (id === 'crystal') {
+      g.fillStyle = '#a855f7'; g.beginPath();
+      g.moveTo(12, 3); g.lineTo(19, 11); g.lineTo(12, 21); g.lineTo(5, 11); g.closePath(); g.fill();
+      g.fillStyle = '#f5d0fe'; g.fillRect(10, 7, 2, 6);
+    } else {
+      g.fillStyle = item.color;
+      g.beginPath(); g.arc(12, 12, 7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff44'; g.fillRect(8, 8, 3, 3);
+    }
+    iconCache[id] = c.toDataURL();
+    return iconCache[id];
+  }
+
+  // ===== СОСТОЯНИЕ ИГРЫ =====
+  let seed = 1;
+  let fg = new Uint8Array(WORLD_W * WORLD_H);
+  let bg = new Uint8Array(WORLD_W * WORLD_H);
+  let lightMap = new Float32Array(WORLD_W * WORLD_H);
+  let surfaceMap = new Int16Array(WORLD_W);
+
+  let inv = new Array(27).fill(null); // { id, qty }
+  let selectedSlot = 0;
+  let invSwapSlot = -1;
+
+  let player = {
+    x: 0, y: 0, vx: 0, vy: 0, w: 18, h: 40,
+    hp: 100, maxHp: 100, onGround: false, facing: 1,
+    coyote: 0, jumpBuf: 0, invuln: 0, walkAnim: 0,
+    spawnX: 0, spawnY: 0, swing: 0, swingDur: 0.25, swingHit: new Set()
+  };
+
+  let worldTime = 0.28 * DAY_LENGTH; // старт утром
+  let dayCount = 1;
+  let playing = false;
+  let lastAutoSave = 0;
+
+  let drops = [];
+  let enemies = [];
+  let particles = [];
+  let floatTexts = [];
+  let clouds = [];
+  let stars = [];
+
+  let mining = { tx: -1, ty: -1, prog: 0 };
+  let nearStation = { workbench: false, furnace: false };
+  let touchMode = 'mine'; // 'mine' | 'place'
+
+  const keys = { left: false, right: false, jump: false, down: false };
+  const mouse = { x: 0, y: 0, left: false, right: false, worldX: 0, worldY: 0 };
+  const cam = { x: 0, y: 0 };
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let viewW = 800, viewH = 600, dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = window.innerWidth; viewH = window.innerHeight;
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+  }
+  window.addEventListener('resize', resize);
+
+  // ===== УТИЛИТЫ МИРА (точка расширения для Этапа 2 сети) =====
+  const idx = (x, y) => y * WORLD_W + x;
+  const inBounds = (x, y) => x >= 0 && x < WORLD_W && y >= 0 && y < WORLD_H;
+
+  function getTile(x, y) { return inBounds(x, y) ? fg[idx(x, y)] : T.BEDROCK; }
+  function getBg(x, y) { return inBounds(x, y) ? bg[idx(x, y)] : BG.STONE; }
+
+  // Все изменения блоков идут через эту функцию — на Этапе 2 сюда подключим сеть (PeerJS / WebSocket)
+  function setTile(x, y, id, isBg = false /*, fromNetwork = false */) {
+    if (!inBounds(x, y)) return;
+    if (isBg) bg[idx(x, y)] = id;
+    else fg[idx(x, y)] = id;
+  }
+
+  function isSolid(id) { return !!(TILE_INFO[id] && TILE_INFO[id].solid); }
+  function isOneWay(id) { return !!(TILE_INFO[id] && TILE_INFO[id].oneWay); }
+
+  function generateWorld(newSeed = Math.floor(Math.random() * 999999)) {
+    seed = newSeed;
+    fg.fill(T.AIR);
+    bg.fill(BG.NONE);
+    drops = []; enemies = []; particles = []; floatTexts = [];
+
+    const p1 = hash2(seed, 1) * 100;
+    const p2 = hash2(seed, 2) * 100;
+    const p3 = hash2(seed, 3) * 100;
+
+    for (let x = 0; x < WORLD_W; x++) {
+      const h = Math.round(30
+        + Math.sin(x * 0.06 + p1) * 5
+        + Math.sin(x * 0.14 + p2) * 2.5
+        + Math.sin(x * 0.025 + p3) * 4);
+      surfaceMap[x] = Math.max(18, Math.min(40, h));
+      const dirtDepth = 5 + ((hash2(x, 7, seed) * 4) | 0);
+
+      for (let y = surfaceMap[x]; y < WORLD_H; y++) {
+        if (y >= WORLD_H - 3) {
+          fg[idx(x, y)] = T.BEDROCK;
+          bg[idx(x, y)] = BG.STONE;
+        } else if (y === surfaceMap[x]) {
+          fg[idx(x, y)] = T.GRASS;
+          bg[idx(x, y)] = BG.NONE;
+        } else if (y < surfaceMap[x] + dirtDepth) {
+          fg[idx(x, y)] = T.DIRT;
+          bg[idx(x, y)] = BG.DIRT;
+        } else {
+          fg[idx(x, y)] = T.STONE;
+          bg[idx(x, y)] = BG.STONE;
+        }
+      }
+    }
+
+    // Пещеры (многочастотный шум)
+    for (let y = 26; y < WORLD_H - 5; y++) {
+      for (let x = 2; x < WORLD_W - 2; x++) {
+        const depth = y - surfaceMap[x];
+        if (depth < 5) continue;
+        const n = Math.sin(x * 0.19 + p1) * Math.cos(y * 0.22 + p2)
+          + 0.55 * Math.sin((x + y) * 0.15 + p3)
+          + 0.35 * Math.cos((x - y) * 0.31 + p1);
+        const thresh = depth < 14 ? 1.05 : 0.72;
+        if (n > thresh) fg[idx(x, y)] = T.AIR;
+      }
+    }
+
+    // Несколько длинных подземных тоннелей
+    for (let w = 0; w < 18; w++) {
+      let wx = 12 + hash2(w, 50, seed) * (WORLD_W - 24);
+      let wy = 40 + hash2(w, 51, seed) * 42;
+      let ang = hash2(w, 52, seed) * Math.PI * 2;
+      const len = 26 + ((hash2(w, 53, seed) * 32) | 0);
+      for (let s = 0; s < len; s++) {
+        const rad = 1.6 + hash2(w, s, seed) * 1.1;
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            if (dx * dx + dy * dy <= rad * rad) {
+              const tx = (wx + dx) | 0, ty = (wy + dy) | 0;
+              if (tx > 1 && tx < WORLD_W - 2 && ty > surfaceMap[tx] + 3 && ty < WORLD_H - 4) {
+                fg[idx(tx, ty)] = T.AIR;
+              }
+            }
+          }
+        }
+        ang += (hash2(s, w, seed) - 0.5) * 0.7;
+        wx += Math.cos(ang) * 1.4;
+        wy += Math.sin(ang) * 1.0;
+      }
+    }
+
+    // Жилы руд
+    const spawnVein = (tile, count, minDepth, maxY, minR, maxR) => {
+      for (let i = 0; i < count; i++) {
+        const vx = 3 + ((hash2(i, tile * 13, seed) * (WORLD_W - 6)) | 0);
+        const startY = Math.max(surfaceMap[vx] + minDepth, 24);
+        if (startY >= maxY) continue;
+        const vy = startY + ((hash2(i, tile * 17, seed) * (maxY - startY)) | 0);
+        const sz = minR + ((hash2(i, tile * 19, seed) * (maxR - minR + 1)) | 0);
+        for (let j = 0; j < sz * 3; j++) {
+          const ox = vx + Math.round((hash2(i, j * 3, seed) - 0.5) * sz * 1.8);
+          const oy = vy + Math.round((hash2(i, j * 5, seed) - 0.5) * sz * 1.6);
+          if (inBounds(ox, oy) && fg[idx(ox, oy)] === T.STONE) {
+            fg[idx(ox, oy)] = tile;
+          }
+        }
+      }
+    };
+    spawnVein(T.COAL, 65, 3, WORLD_H - 6, 2, 3);
+    spawnVein(T.COPPER, 55, 5, WORLD_H - 12, 2, 3);
+    spawnVein(T.IRON, 45, 16, WORLD_H - 6, 2, 3);
+    spawnVein(T.GOLD, 34, 30, WORLD_H - 5, 1, 2);
+    spawnVein(T.CRYSTAL, 24, 42, WORLD_H - 5, 1, 2);
+
+    // Деревья на поверхности
+    for (let x = 6; x < WORLD_W - 6; x++) {
+      if (Math.abs(x - WORLD_W / 2) < 4) continue;
+      const sy = surfaceMap[x];
+      if (fg[idx(x, sy)] === T.GRASS && fg[idx(x, sy - 1)] === T.AIR && hash2(x, 99, seed) > 0.78) {
+        const th = 4 + ((hash2(x, 101, seed) * 4) | 0);
+        for (let h = 1; h <= th; h++) {
+          if (inBounds(x, sy - h)) fg[idx(x, sy - h)] = T.TRUNK;
+        }
+        const topY = sy - th;
+        for (let dy = -2; dy <= 1; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) <= 3 && inBounds(x + dx, topY + dy)) {
+              if (fg[idx(x + dx, topY + dy)] === T.AIR) fg[idx(x + dx, topY + dy)] = T.LEAF;
+            }
+          }
+        }
+        x += 3;
+      }
+    }
+
+    // Спавн игрока в центре
+    const sx = (WORLD_W / 2) | 0;
+    const sy = surfaceMap[sx];
+    player.spawnX = sx * TILE + (TILE - player.w) / 2;
+    player.spawnY = sy * TILE - player.h - 2;
+    player.x = player.spawnX; player.y = player.spawnY;
+    player.vx = 0; player.vy = 0; player.hp = player.maxHp;
+
+    // Стартовый инвентарь
+    inv.fill(null);
+    inv[0] = { id: 'pick_wood', qty: 1 };
+    inv[1] = { id: 'sword_wood', qty: 1 };
+    inv[2] = { id: 'torch', qty: 12 };
+    inv[3] = { id: 'platform', qty: 8 };
+    inv[4] = { id: 'potion', qty: 2 };
+    selectedSlot = 0;
+    worldTime = 0.28 * DAY_LENGTH;
+    dayCount = 1;
+
+    initAtmosphere();
+    cam.x = player.x + player.w / 2 - viewW / 2;
+    cam.y = player.y + player.h / 2 - viewH / 2;
+    refreshUI();
+  }
+
+  function initAtmosphere() {
+    clouds = [];
+    for (let i = 0; i < 16; i++) {
+      clouds.push({ x: Math.random() * viewW * 2, y: 20 + Math.random() * 140, w: 70 + Math.random() * 80, s: 8 + Math.random() * 14 });
+    }
+    stars = [];
+    for (let i = 0; i < 80; i++) {
+      stars.push({ x: Math.random(), y: Math.random() * 0.55, r: 0.7 + Math.random() * 1.5, p: Math.random() * 6 });
+    }
+  }
+
+  // ===== ИНВЕНТАРЬ И КРАФТ =====
+  function countItem(id) {
+    let total = 0;
+    for (const s of inv) if (s && s.id === id) total += s.qty;
+    return total;
+  }
+
+  function addItem(id, qty = 1) {
+    const info = ITEMS[id];
+    if (!info) return false;
+    let rem = qty;
+    for (const s of inv) {
+      if (s && s.id === id && s.qty < info.max) {
+        const take = Math.min(rem, info.max - s.qty);
+        s.qty += take; rem -= take;
+        if (rem <= 0) { refreshUI(); return true; }
+      }
+    }
+    for (let i = 0; i < inv.length; i++) {
+      if (!inv[i]) {
+        const take = Math.min(rem, info.max);
+        inv[i] = { id, qty: take }; rem -= take;
+        if (rem <= 0) { refreshUI(); return true; }
+      }
+    }
+    refreshUI();
+    return rem < qty;
+  }
+
+  function consumeItem(id, qty) {
+    let rem = qty;
+    for (let i = inv.length - 1; i >= 0 && rem > 0; i--) {
+      const s = inv[i];
+      if (s && s.id === id) {
+        const take = Math.min(rem, s.qty);
+        s.qty -= take; rem -= take;
+        if (s.qty <= 0) inv[i] = null;
+      }
+    }
+  }
+
+  function canCraft(r) {
+    if (r.station && !nearStation[r.station]) return false;
+    for (const [k, v] of Object.entries(r.cost)) {
+      if (countItem(k) < v) return false;
+    }
+    return true;
+  }
+
+  function doCraft(r) {
+    if (!canCraft(r)) return;
+    for (const [k, v] of Object.entries(r.cost)) consumeItem(k, v);
+    addItem(r.out, r.qty);
+    sfx(520, 0.08, 'triangle', 0.08, 220);
+    toast(`Скрафчено: ${ITEMS[r.out].name} ×${r.qty}`);
+    renderCrafting();
+  }
+
+  // ===== РЕНДЕР UI =====
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+  }
+
+  function makeSlotEl(i, showKeyNum, onClick) {
+    const s = inv[i];
+    const div = document.createElement('div');
+    div.className = 'slot' + (i === selectedSlot && showKeyNum ? ' selected' : '');
+    if (invSwapSlot === i && !showKeyNum) div.style.borderColor = '#60a5fa';
+    if (showKeyNum) {
+      const n = document.createElement('span'); n.className = 'num'; n.textContent = i + 1; div.appendChild(n);
+    }
+    if (s) {
+      const im = document.createElement('img'); im.src = getItemIcon(s.id); div.appendChild(im);
+      if (s.qty > 1) {
+        const c = document.createElement('span'); c.className = 'cnt'; c.textContent = s.qty; div.appendChild(c);
+      }
+      div.title = ITEMS[s.id].name;
+    }
+    div.addEventListener('click', onClick);
+    return div;
+  }
+
+  function refreshUI() {
+    const hb = document.getElementById('hotbar');
+    hb.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      hb.appendChild(makeSlotEl(i, true, () => { selectedSlot = i; refreshUI(); }));
+    }
+    const sel = inv[selectedSlot];
+    document.getElementById('itemLabel').textContent = sel ? `${ITEMS[sel.id].name}${sel.qty > 1 ? ' ×' + sel.qty : ''}` : 'Пустая рука';
+    document.getElementById('hpFill').style.width = `${Math.max(0, player.hp / player.maxHp * 100)}%`;
+    document.getElementById('hpText').textContent = Math.max(0, Math.round(player.hp));
+
+    if (document.getElementById('invModal').classList.contains('open')) renderInventory();
+    if (document.getElementById('craftModal').classList.contains('open')) renderCrafting();
+  }
+
+  function renderInventory() {
+    const ih = document.getElementById('invHotbar');
+    const ib = document.getElementById('invBag');
+    ih.innerHTML = ''; ib.innerHTML = '';
+    const swap = i => {
+      if (invSwapSlot === -1) { invSwapSlot = i; }
+      else {
+        const tmp = inv[invSwapSlot]; inv[invSwapSlot] = inv[i]; inv[i] = tmp;
+        invSwapSlot = -1;
+      }
+      refreshUI();
+    };
+    for (let i = 0; i < 9; i++) ih.appendChild(makeSlotEl(i, false, () => swap(i)));
+    for (let i = 9; i < 27; i++) ib.appendChild(makeSlotEl(i, false, () => swap(i)));
+  }
+
+  function renderCrafting() {
+    const hint = document.getElementById('craftStationHint');
+    const parts = [];
+    parts.push(nearStation.workbench ? '🟢 Верстак рядом' : '⚪ Верстак не рядом');
+    parts.push(nearStation.furnace ? '🟢 Печь рядом' : '⚪ Печь не рядом');
+    hint.textContent = parts.join('  •  ');
+
+    const list = document.getElementById('recipeList');
+    list.innerHTML = '';
+    const sorted = [...RECIPES].sort((a, b) => (canCraft(b) ? 1 : 0) - (canCraft(a) ? 1 : 0));
+    for (const r of sorted) {
+      const ok = canCraft(r);
+      const row = document.createElement('div');
+      row.className = 'recipe' + (ok ? ' can' : '');
+      const im = document.createElement('img'); im.src = getItemIcon(r.out);
+      const info = document.createElement('div'); info.className = 'recipe-info';
+      const title = document.createElement('div'); title.className = 'recipe-name';
+      title.textContent = `${ITEMS[r.out].name}${r.qty > 1 ? ' ×' + r.qty : ''}` + (r.station ? ` (${r.station === 'workbench' ? 'Верстак' : 'Печь'})` : '');
+      const cost = document.createElement('div'); cost.className = 'recipe-cost';
+      for (const [k, v] of Object.entries(r.cost)) {
+        const sp = document.createElement('span');
+        const have = countItem(k);
+        sp.className = have >= v ? 'ok' : 'miss';
+        sp.textContent = `${ITEMS[k].name}: ${have}/${v}`;
+        cost.appendChild(sp);
+      }
+      if (r.station && !nearStation[r.station]) {
+        const sp = document.createElement('span'); sp.className = 'miss';
+        sp.textContent = `Нужен: ${r.station === 'workbench' ? 'Верстак' : 'Печь'}`;
+        cost.appendChild(sp);
+      }
+      info.appendChild(title); info.appendChild(cost);
+      const btn = document.createElement('button'); btn.className = 'craft-btn'; btn.textContent = 'Создать';
+      btn.onclick = () => doCraft(r);
+      row.appendChild(im); row.appendChild(info); row.appendChild(btn);
+      list.appendChild(row);
+    }
+  }
+
+  function toggleModal(id) {
+    const el = document.getElementById(id);
+    const willOpen = !el.classList.contains('open');
+    document.querySelectorAll('.modal-panel').forEach(p => p.classList.remove('open'));
+    invSwapSlot = -1;
+    if (willOpen) {
+      el.classList.add('open');
+      if (id === 'craftModal') renderCrafting();
+      if (id === 'invModal') renderInventory();
+    }
+  }
+
+  // ===== ЧАСТИЦЫ, ДРОП И ВРАГИ =====
+  function spawnParticles(x, y, color, count = 7) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x, y,
+        vx: (Math.random() - 0.5) * 180,
+        vy: -40 - Math.random() * 140,
+        sz: 2 + Math.random() * 3,
+        color, life: 0.3 + Math.random() * 0.35
+      });
+    }
+  }
+
+  function spawnFloat(x, y, text, color = '#fff') {
+    floatTexts.push({ x, y, text, color, life: 0.75 });
+  }
+
+  function spawnDrop(x, y, id, qty = 1) {
+    drops.push({
+      x, y, vx: (Math.random() - 0.5) * 110, vy: -120 - Math.random() * 60,
+      id, qty, delay: 0.25, life: 90
+    });
+  }
+
+  function tileColor(id) {
+    const map = {
+      [T.DIRT]: '#75492b', [T.GRASS]: '#43b352', [T.STONE]: '#7a828f',
+      [T.COAL]: '#272c38', [T.COPPER]: '#e07a3d', [T.IRON]: '#cbd5e1',
+      [T.GOLD]: '#facc15', [T.CRYSTAL]: '#c084fc', [T.TRUNK]: '#784824',
+      [T.LEAF]: '#369948', [T.PLANKS]: '#b57b42', [T.TORCH]: '#fbbf24',
+      [T.PLATFORM]: '#c48f52', [T.WORKBENCH]: '#a1622a', [T.FURNACE]: '#64748b', [T.BRICK]: '#737c8f'
+    };
+    return map[id] || '#aaa';
+  }
+
+  function breakTile(tx, ty) {
+    const id = getTile(tx, ty);
+    if (id === T.AIR || id === T.BEDROCK) return;
+    const info = TILE_INFO[id];
+
+    // Каскадная рубка дерева вверх
+    if (id === T.TRUNK) {
+      const stack = [[tx, ty]];
+      const visited = new Set();
+      while (stack.length) {
+        const [cx, cy] = stack.pop();
+        const key = cx + ',' + cy;
+        if (visited.has(key) || !inBounds(cx, cy)) continue;
+        visited.add(key);
+        const tid = getTile(cx, cy);
+        if (tid !== T.TRUNK && tid !== T.LEAF) continue;
+        setTile(cx, cy, T.AIR);
+        spawnParticles(cx * TILE + TILE / 2, cy * TILE + TILE / 2, tileColor(tid), 4);
+        if (tid === T.TRUNK) {
+          spawnDrop(cx * TILE + 8, cy * TILE + 8, 'wood', 1);
+          stack.push([cx, cy - 1], [cx - 1, cy - 1], [cx + 1, cy - 1], [cx - 1, cy], [cx + 1, cy]);
+        } else if (Math.random() < 0.25) {
+          spawnDrop(cx * TILE + 8, cy * TILE + 8, 'wood', 1);
+        }
+      }
+      sfx(170, 0.14, 'sawtooth', 0.08, -70);
+      return;
+    }
+
+    setTile(tx, ty, T.AIR);
+    spawnParticles(tx * TILE + TILE / 2, ty * TILE + TILE / 2, tileColor(id), 9);
+    sfx(id === T.STONE || id >= T.COAL && id <= T.CRYSTAL ? 320 : 190, 0.07, 'square', 0.05, -80);
+    if (info.drop) spawnDrop(tx * TILE + 8, ty * TILE + 8, info.drop, 1);
+  }
+
+  function tryPlace(tx, ty) {
+    const sel = inv[selectedSlot];
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const dist = Math.hypot((tx * TILE + TILE / 2) - px, (ty * TILE + TILE / 2) - py);
+    if (dist > REACH_TILES * TILE) return;
+
+    // Умный факел: если держишь инструмент и жмёшь ПКМ — ставится факел из инвентаря
+    let itemId = sel ? sel.id : null;
+    if ((!itemId || ITEMS[itemId].type === 'pick' || ITEMS[itemId].type === 'sword') && countItem('torch') > 0) {
+      itemId = 'torch';
+    }
+    if (!itemId) return;
+    const item = ITEMS[itemId];
+
+    if (item.heal) {
+      usePotion();
+      return;
+    }
+    if (!inBounds(tx, ty)) return;
+
+    // Фоновая стена
+    if (item.wall) {
+      if (getBg(tx, ty) === item.wall) return;
+      setTile(tx, ty, item.wall, true);
+      consumeItem(itemId, 1);
+      sfx(240, 0.05, 'triangle', 0.05, 40);
+      refreshUI();
+      return;
+    }
+
+    if (!item.place) return;
+    if (getTile(tx, ty) !== T.AIR) return;
+
+    // Не замуровываем игрока твёрдым блоком
+    if (isSolid(item.place)) {
+      const bx = tx * TILE, by = ty * TILE;
+      if (player.x < bx + TILE && player.x + player.w > bx && player.y < by + TILE && player.y + player.h > by) {
+        return;
+      }
+    }
+
+    if (item.place === T.WORKBENCH || item.place === T.FURNACE) {
+      const below = getTile(tx, ty + 1);
+      if (!isSolid(below) && !isOneWay(below)) {
+        toast('Поставь на пол или платформу');
+        return;
+      }
+    }
+
+    setTile(tx, ty, item.place);
+    consumeItem(itemId, 1);
+    spawnParticles(tx * TILE + TILE / 2, ty * TILE + TILE / 2, tileColor(item.place), 4);
+    sfx(280, 0.05, 'triangle', 0.05, 60);
+    refreshUI();
+  }
+
+  function usePotion() {
+    if (player.hp >= player.maxHp || countItem('potion') <= 0) return;
+    consumeItem('potion', 1);
+    player.hp = Math.min(player.maxHp, player.hp + 45);
+    spawnFloat(player.x + player.w / 2, player.y, '+45 HP', '#4ade80');
+    sfx(640, 0.14, 'sine', 0.08, 260);
+    refreshUI();
+  }
+
+  function getDayLight() {
+    const t = (worldTime % DAY_LENGTH) / DAY_LENGTH; // 0 = полночь, 0.5 = полдень
+    const sun = Math.sin((t - 0.18) * Math.PI * 1.55);
+    return Math.max(0.24, Math.min(1, 0.24 + (sun > 0 ? Math.pow(sun, 0.55) * 0.76 : 0)));
+  }
+  function isNight() {
+    const t = (worldTime % DAY_LENGTH) / DAY_LENGTH;
+    return t < 0.22 || t > 0.78;
+  }
+
+  function maybeSpawnEnemy() {
+    if (enemies.length >= 9) return;
+    const ptx = (player.x / TILE) | 0;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const tx = ptx + side * (16 + ((Math.random() * 14) | 0));
+    if (tx < 3 || tx >= WORLD_W - 3) return;
+    const pty = (player.y / TILE) | 0;
+    const underground = pty > surfaceMap[ptx] + 7;
+
+    let ty = -1;
+    if (underground) {
+      for (let off = -10; off <= 10; off++) {
+        const y = pty + off;
+        if (inBounds(tx, y) && getTile(tx, y) === T.AIR && getTile(tx, y - 1) === T.AIR && isSolid(getTile(tx, y + 1))) {
+          ty = y; break;
+        }
+      }
+    } else {
+      ty = surfaceMap[tx] - 1;
+      if (getTile(tx, ty) !== T.AIR || !isSolid(getTile(tx, ty + 1))) ty = -1;
+    }
+    if (ty < 2) return;
+
+    const night = isNight();
+    let kind = 'slime_green', hp = 28, dmg = 7, w = 22, h = 16, col = '#22c55e';
+    if (underground) {
+      if (Math.random() < 0.55) { kind = 'slime_purple'; hp = 56; dmg = 13; col = '#a855f7'; }
+      else { kind = 'zombie'; hp = 72; dmg = 15; w = 18; h = 38; col = '#94a3b8'; }
+    } else if (night) {
+      if (Math.random() < 0.55) { kind = 'zombie'; hp = 56; dmg = 12; w = 18; h = 38; col = '#4d7c0f'; }
+      else { kind = 'slime_blue'; hp = 42; dmg = 10; col = '#3b82f6'; }
+    }
+
+    enemies.push({
+      kind, x: tx * TILE, y: ty * TILE - (h - TILE), vx: 0, vy: 0, w, h,
+      hp, maxHp: hp, dmg, col, onGround: false, hopCd: 0.8 + Math.random(), flash: 0
+    });
+  }
+
+  function resolveEntity(ent, dt, allowDrop = false) {
+    ent.x += ent.vx * dt;
+    let x0 = Math.floor(ent.x / TILE), x1 = Math.floor((ent.x + ent.w - 0.01) / TILE);
+    let y0 = Math.floor(ent.y / TILE), y1 = Math.floor((ent.y + ent.h - 0.01) / TILE);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (isSolid(getTile(x, y))) {
+          if (ent.vx > 0) ent.x = x * TILE - ent.w;
+          else if (ent.vx < 0) ent.x = (x + 1) * TILE;
+          ent.vx = 0;
+        }
+      }
+    }
+    ent.x = Math.max(TILE, Math.min((WORLD_W - 1) * TILE - ent.w, ent.x));
+
+    const prevBottom = ent.y + ent.h;
+    ent.y += ent.vy * dt;
+    ent.onGround = false;
+    x0 = Math.floor(ent.x / TILE); x1 = Math.floor((ent.x + ent.w - 0.01) / TILE);
+    y0 = Math.floor(ent.y / TILE); y1 = Math.floor((ent.y + ent.h - 0.01) / TILE);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const tid = getTile(x, y);
+        if (isSolid(tid)) {
+          if (ent.vy > 0) { ent.y = y * TILE - ent.h; ent.onGround = true; }
+          else if (ent.vy < 0) { ent.y = (y + 1) * TILE; }
+          ent.vy = 0;
+        } else if (isOneWay(tid) && ent.vy >= 0 && !allowDrop && prevBottom <= y * TILE + 7) {
+          ent.y = y * TILE - ent.h; ent.vy = 0; ent.onGround = true;
+        }
+      }
+    }
+    ent.y = Math.max(0, Math.min(WORLD_H * TILE - ent.h, ent.y));
+  }
+
+  // ===== ОСНОВНОЙ UPDATE =====
+  let spawnTimer = 3.5;
+
+  function update(dt) {
+    if (!playing) {
+      worldTime += dt * 0.6;
+      clouds.forEach(c => { c.x += c.s * dt; if (c.x > viewW + 120) c.x = -140; });
+      return;
+    }
+
+    worldTime += dt;
+    if (worldTime >= DAY_LENGTH) { worldTime -= DAY_LENGTH; dayCount++; }
+
+    // Движение игрока
+    const speed = 195;
+    let dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (dir !== 0) {
+      player.vx = dir * speed;
+      player.facing = dir;
+      if (player.onGround) player.walkAnim += dt * 11;
+    } else {
+      player.vx *= player.onGround ? Math.pow(0.001, dt) : Math.pow(0.15, dt);
+      if (Math.abs(player.vx) < 2) player.vx = 0;
+    }
+
+    if (player.onGround) player.coyote = 0.1;
+    else player.coyote = Math.max(0, player.coyote - dt);
+    if (player.jumpBuf > 0) player.jumpBuf -= dt;
+
+    if (player.jumpBuf > 0 && player.coyote > 0) {
+      player.vy = -385;
+      player.onGround = false; player.coyote = 0; player.jumpBuf = 0;
+      sfx(220, 0.1, 'sine', 0.05, 160);
+    }
+
+    player.vy = Math.min(640, player.vy + 980 * dt);
+    resolveEntity(player, dt, keys.down);
+    if (player.invuln > 0) player.invuln -= dt;
+
+    // Ближайшие станции крафта
+    const ptx = Math.floor((player.x + player.w / 2) / TILE);
+    const pty = Math.floor((player.y + player.h / 2) / TILE);
+    let wb = false, fu = false;
+    for (let dy = -5; dy <= 5; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        const t = getTile(ptx + dx, pty + dy);
+        if (t === T.WORKBENCH) wb = true;
+        if (t === T.FURNACE) fu = true;
+      }
+    }
+    nearStation.workbench = wb;
+    nearStation.furnace = fu;
+
+    // Мировая позиция курсора
+    mouse.worldX = mouse.x + cam.x;
+    mouse.worldY = mouse.y + cam.y;
+    const mtx = Math.floor(mouse.worldX / TILE);
+    const mty = Math.floor(mouse.worldY / TILE);
+    if (mouse.left || mouse.right) player.facing = mouse.worldX >= player.x + player.w / 2 ? 1 : -1;
+
+    // Взмах / атака / копание / стройка
+    const sel = inv[selectedSlot];
+    const selItem = sel ? ITEMS[sel.id] : null;
+    const anyModal = !!document.querySelector('.modal-panel.open');
+
+    if (player.swing > 0) player.swing = Math.max(0, player.swing - dt);
+
+    if (!anyModal) {
+      const wantsPlace = mouse.right || (mouse.left && document.body.classList.contains('touch') && touchMode === 'place');
+      const wantsMine = mouse.left && !(document.body.classList.contains('touch') && touchMode === 'place');
+
+      if (wantsPlace) {
+        if (!player._placeCd || player._placeCd <= 0) {
+          tryPlace(mtx, mty);
+          player._placeCd = 0.16;
+        }
+      }
+      if (player._placeCd > 0) player._placeCd -= dt;
+
+      if (wantsMine) {
+        if (selItem && selItem.heal) {
+          usePotion(); mouse.left = false;
+        } else {
+          // Сначала проверяем атаку врага
+          const hitEnemy = enemies.some(e =>
+            Math.hypot(e.x + e.w / 2 - (player.x + player.w / 2), e.y + e.h / 2 - (player.y + player.h / 2)) < 90 &&
+            (selItem?.type === 'sword' || (mouse.worldX >= e.x - 14 && mouse.worldX <= e.x + e.w + 14 && mouse.worldY >= e.y - 14 && mouse.worldY <= e.y + e.h + 14))
+          );
+
+          if ((selItem?.type === 'sword' || hitEnemy) && player.swing <= 0) {
+            player.swing = player.swingDur;
+            player.swingHit.clear();
+            sfx(360, 0.08, 'triangle', 0.05, -200);
+          }
+
+          if (player.swing > 0) {
+            const dmg = selItem?.dmg || 8;
+            const reach = selItem?.type === 'sword' ? 68 : 54;
+            const cx = player.x + player.w / 2 + player.facing * 26;
+            const cy = player.y + player.h / 2;
+            enemies.forEach((e, i) => {
+              if (player.swingHit.has(i)) return;
+              if (Math.hypot(e.x + e.w / 2 - cx, e.y + e.h / 2 - cy) < reach) {
+                player.swingHit.add(i);
+                e.hp -= dmg; e.flash = 0.14;
+                e.vx = player.facing * 210; e.vy = -170;
+                spawnFloat(e.x + e.w / 2, e.y - 4, `-${dmg}`, '#fde047');
+                spawnParticles(e.x + e.w / 2, e.y + e.h / 2, e.col, 6);
+                sfx(140, 0.09, 'sawtooth', 0.07, -60);
+              }
+            });
+          }
+
+          // Добыча блока (если не меч в руках и не бьём прямо по мобу)
+          const tid = getTile(mtx, mty);
+          const dist = Math.hypot((mtx * TILE + TILE / 2) - (player.x + player.w / 2), (mty * TILE + TILE / 2) - (player.y + player.h / 2));
+          if (!hitEnemy && selItem?.type !== 'sword' && tid !== T.AIR && tid !== T.BEDROCK && dist <= REACH_TILES * TILE) {
+            const info = TILE_INFO[tid];
+            const power = selItem?.type === 'pick' ? selItem.power : 0.6;
+            if (mining.tx !== mtx || mining.ty !== mty) { mining.tx = mtx; mining.ty = mty; mining.prog = 0; }
+            if (power < (info.minTier || 0)) {
+              if (!player._tierWarn || player._tierWarn <= 0) {
+                toast('Нужна кирка получше!'); player._tierWarn = 1.6;
+              }
+            } else {
+              mining.prog += (power / info.hp) * dt * 2.25;
+              if (player.swing <= 0) player.swing = 0.2;
+              if (Math.random() < 0.25) spawnParticles(mtx * TILE + TILE / 2, mty * TILE + TILE / 2, tileColor(tid), 1);
+              if (mining.prog >= 1) {
+                breakTile(mtx, mty);
+                mining.prog = 0;
+              }
+            }
+          } else {
+            mining.prog = 0;
+          }
+        }
+      } else {
+        mining.prog = 0;
+      }
+    }
+    if (player._tierWarn > 0) player._tierWarn -= dt;
+
+    // Обновление дропа
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.life -= dt; if (d.life <= 0) { drops.splice(i, 1); continue; }
+      if (d.delay > 0) d.delay -= dt;
+      d.vy = Math.min(500, d.vy + 780 * dt);
+      const px = player.x + player.w / 2, py = player.y + player.h / 2;
+      const dist = Math.hypot(px - d.x, py - d.y);
+      if (d.delay <= 0 && dist < 85) {
+        d.vx += (px - d.x) * 18 * dt;
+        d.vy += (py - d.y) * 18 * dt;
+      } else {
+        d.vx *= Math.pow(0.05, dt);
+      }
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      const gx = Math.floor((d.x + 6) / TILE), gy = Math.floor((d.y + 12) / TILE);
+      if (isSolid(getTile(gx, gy)) || isOneWay(getTile(gx, gy))) {
+        d.y = gy * TILE - 12; d.vy = 0;
+      }
+      if (d.delay <= 0 && dist < 24) {
+        if (addItem(d.id, d.qty)) {
+          sfx(700 + Math.random() * 140, 0.05, 'sine', 0.04, 150);
+          drops.splice(i, 1);
+        }
+      }
+    }
+
+    // Спавн и ИИ врагов
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawnTimer = isNight() ? 3.5 : 6.0; maybeSpawnEnemy(); }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.hp <= 0) {
+        spawnParticles(e.x + e.w / 2, e.y + e.h / 2, e.col, 14);
+        if (e.kind.startsWith('slime')) spawnDrop(e.x + 4, e.y + 4, 'gel', 1 + ((Math.random() * 2) | 0));
+        else if (Math.random() < 0.5) spawnDrop(e.x + 4, e.y + 4, 'iron_ore', 1);
+        if (Math.random() < 0.25) spawnDrop(e.x + 4, e.y + 4, 'potion', 1);
+        enemies.splice(i, 1);
+        continue;
+      }
+      const dist = Math.hypot(e.x - player.x, e.y - player.y);
+      if (dist > 980) { enemies.splice(i, 1); continue; }
+      if (e.flash > 0) e.flash -= dt;
+
+      const dDir = player.x + player.w / 2 > e.x + e.w / 2 ? 1 : -1;
+      if (e.kind.startsWith('slime')) {
+        e.hopCd -= dt;
+        if (e.onGround) {
+          e.vx *= Math.pow(0.01, dt);
+          if (e.hopCd <= 0) {
+            e.vy = -290 - Math.random() * 50;
+            e.vx = dDir * (80 + Math.random() * 55);
+            e.hopCd = 1.1 + Math.random() * 0.8;
+          }
+        }
+      } else {
+        e.vx = dDir * 68;
+        const aheadX = Math.floor((e.x + (dDir > 0 ? e.w + 4 : -4)) / TILE);
+        const footY = Math.floor((e.y + e.h - 4) / TILE);
+        if (e.onGround && isSolid(getTile(aheadX, footY))) e.vy = -340;
+      }
+
+      e.vy = Math.min(600, e.vy + 900 * dt);
+      resolveEntity(e, dt, false);
+
+      // Урон игроку
+      if (player.invuln <= 0 &&
+          player.x < e.x + e.w && player.x + player.w > e.x &&
+          player.y < e.y + e.h && player.y + player.h > e.y) {
+        player.hp -= e.dmg; player.invuln = 0.85;
+        player.vx = (player.x < e.x ? -1 : 1) * 200; player.vy = -190;
+        spawnFloat(player.x + player.w / 2, player.y, `-${e.dmg}`, '#f87171');
+        sfx(110, 0.16, 'sawtooth', 0.09, -50);
+        refreshUI();
+        if (player.hp <= 0) {
+          player.hp = player.maxHp;
+          player.x = player.spawnX; player.y = player.spawnY; player.vx = 0; player.vy = 0;
+          enemies = [];
+          toast('Ты возродился дома!');
+          refreshUI();
+        }
+      }
+    }
+
+    // Частицы, тексты, облака
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.life -= dt; if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += 520 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const f = floatTexts[i]; f.life -= dt; if (f.life <= 0) { floatTexts.splice(i, 1); continue; }
+      f.y -= 34 * dt;
+    }
+    clouds.forEach(c => { c.x += c.s * dt; if (c.x > viewW + 120) c.x = -140; });
+
+    // Плавная камера
+    const targetX = player.x + player.w / 2 - viewW / 2;
+    const targetY = player.y + player.h / 2 - viewH / 2;
+    cam.x += (targetX - cam.x) * Math.min(1, dt * 8);
+    cam.y += (targetY - cam.y) * Math.min(1, dt * 8);
+    cam.x = Math.max(0, Math.min(WORLD_W * TILE - viewW, cam.x));
+    cam.y = Math.max(0, Math.min(WORLD_H * TILE - viewH, cam.y));
+
+    // Обновление HUD
+    const tNorm = (worldTime % DAY_LENGTH) / DAY_LENGTH;
+    const hour = Math.floor(tNorm * 24);
+    const min = Math.floor((tNorm * 24 - hour) * 60);
+    document.getElementById('timeText').textContent =
+      `${isNight() ? '🌙' : '☀️'} День ${dayCount} • ${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+    const dM = pty - surfaceMap[Math.max(0, Math.min(WORLD_W - 1, ptx))];
+    document.getElementById('depthText').textContent = dM <= 2 ? 'Поверхность' : `Глубина ${dM}м`;
+
+    const stEl = document.getElementById('stationBadge');
+    if (wb || fu) {
+      stEl.style.display = 'inline-flex';
+      stEl.textContent = 'Рядом: ' + [wb ? 'Верстак' : '', fu ? 'Печь' : ''].filter(Boolean).join(', ');
+    } else stEl.style.display = 'none';
+
+    // Автосохранение каждые 20 сек
+    lastAutoSave += dt;
+    if (lastAutoSave >= 20) { lastAutoSave = 0; saveToLocal(true); }
+  }
+
+  // ===== ОСВЕЩЕНИЕ И РЕНДЕР =====
+  function computeLight(x0, y0, x1, y1, dayL) {
+    const pad = 8;
+    const lx0 = Math.max(0, x0 - pad), ly0 = Math.max(0, y0 - pad);
+    const lx1 = Math.min(WORLD_W - 1, x1 + pad), ly1 = Math.min(WORLD_H - 1, y1 + pad);
+    const ptx = Math.floor((player.x + player.w / 2) / TILE);
+    const pty = Math.floor((player.y + player.h / 2) / TILE);
+    const holdingTorch = inv[selectedSlot]?.id === 'torch';
+
+    for (let y = ly0; y <= ly1; y++) {
+      for (let x = lx0; x <= lx1; x++) {
+        const i = idx(x, y);
+        const tid = fg[i];
+        let v = 0;
+        if (!isSolid(tid) && bg[i] === BG.NONE) v = dayL;
+        if (tid === T.TORCH) v = 1.0;
+        else if (tid === T.FURNACE) v = Math.max(v, 0.72);
+        else if (tid === T.CRYSTAL) v = Math.max(v, 0.52);
+        if (holdingTorch && x === ptx && y === pty) v = Math.max(v, 0.94);
+        lightMap[i] = v;
+      }
+    }
+
+    const att = (x, y) => isSolid(fg[idx(x, y)]) ? 0.27 : 0.11;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = ly0; y <= ly1; y++) {
+        for (let x = lx0 + 1; x <= lx1; x++) {
+          const i = idx(x, y), l = lightMap[i - 1] - att(x, y);
+          if (l > lightMap[i]) lightMap[i] = l;
+        }
+        for (let x = lx1 - 1; x >= lx0; x--) {
+          const i = idx(x, y), l = lightMap[i + 1] - att(x, y);
+          if (l > lightMap[i]) lightMap[i] = l;
+        }
+      }
+      for (let x = lx0; x <= lx1; x++) {
+        for (let y = ly0 + 1; y <= ly1; y++) {
+          const i = idx(x, y), l = lightMap[i - WORLD_W] - att(x, y);
+          if (l > lightMap[i]) lightMap[i] = l;
+        }
+        for (let y = ly1 - 1; y >= ly0; y--) {
+          const i = idx(x, y), l = lightMap[i + WORLD_W] - att(x, y);
+          if (l > lightMap[i]) lightMap[i] = l;
+        }
+      }
+    }
+  }
+
+  function render() {
+    const dayL = getDayLight();
+    const tNorm = (worldTime % DAY_LENGTH) / DAY_LENGTH;
+    const now = performance.now() * 0.001;
+
+    // Небо
+    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+    if (dayL > 0.72) {
+      sky.addColorStop(0, '#3884d6'); sky.addColorStop(1, '#a9dcfa');
+    } else if (dayL > 0.36) {
+      sky.addColorStop(0, '#1e2c52'); sky.addColorStop(0.55, '#6b4768'); sky.addColorStop(1, '#d98a5f');
+    } else {
+      sky.addColorStop(0, '#090e1d'); sky.addColorStop(1, '#182442');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Звёзды ночью
+    if (dayL < 0.65) {
+      ctx.fillStyle = '#fff';
+      stars.forEach(s => {
+        ctx.globalAlpha = (0.65 - dayL) * 1.4 * (0.6 + 0.4 * Math.sin(now * 2 + s.p));
+        ctx.fillRect(s.x * viewW, s.y * viewH, s.r, s.r);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // Солнце / луна
+    const sunX = tNorm * viewW;
+    const sunY = viewH * 0.42 - Math.sin(tNorm * Math.PI) * viewH * 0.3;
+    ctx.fillStyle = isNight() ? '#e2e8f0' : '#fde047';
+    ctx.beginPath(); ctx.arc(sunX, sunY, isNight() ? 18 : 24, 0, Math.PI * 2); ctx.fill();
+
+    // Облака
+    ctx.fillStyle = dayL > 0.5 ? 'rgba(255,255,255,0.58)' : 'rgba(148,163,184,0.16)';
+    clouds.forEach(c => {
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, 18, 9);
+      ctx.roundRect(c.x + c.w * 0.2, c.y - 10, c.w * 0.55, 18, 9);
+      ctx.fill();
+    });
+
+    const x0 = Math.max(0, Math.floor(cam.x / TILE));
+    const y0 = Math.max(0, Math.floor(cam.y / TILE));
+    const x1 = Math.min(WORLD_W - 1, Math.ceil((cam.x + viewW) / TILE));
+    const y1 = Math.min(WORLD_H - 1, Math.ceil((cam.y + viewH) / TILE));
+
+    computeLight(x0, y0, x1, y1, dayL);
+
+    ctx.save();
+    ctx.translate(-Math.floor(cam.x), -Math.floor(cam.y));
+
+    const glowList = [];
+
+    // Стены и блоки
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = idx(x, y);
+        const px = x * TILE, py = y * TILE;
+        const b = bg[i];
+        const t = fg[i];
+
+        if (b !== BG.NONE) {
+          ctx.fillStyle = b === BG.DIRT ? '#422818' : (b === BG.WOOD ? '#4f2f1a' : '#323742');
+          ctx.fillRect(px, py, TILE, TILE);
+          if (b === BG.WOOD) {
+            ctx.fillStyle = '#3b2212';
+            ctx.fillRect(px, py + 9, TILE, 1); ctx.fillRect(px, py + 19, TILE, 1);
+          }
+        }
+        if (t !== T.AIR && tileTex[t]) {
+          ctx.drawImage(tileTex[t], px, py, TILE, TILE);
+          if (t === T.TORCH) glowList.push([px + TILE / 2, py + 8, 95, 'rgba(255, 175, 65, 0.22)']);
+          else if (t === T.FURNACE) glowList.push([px + TILE / 2, py + 18, 70, 'rgba(255, 130, 40, 0.16)']);
+          else if (t === T.CRYSTAL) glowList.push([px + TILE / 2, py + TILE / 2, 52, 'rgba(192, 132, 252, 0.18)']);
+        }
+      }
+    }
+
+    // Дроп
+    drops.forEach(d => {
+      const im = new Image(); // используем кэш без лагов
+      const key = d.id;
+      if (!render._imgCache) render._imgCache = {};
+      if (!render._imgCache[key]) {
+        const c = new Image(); c.src = getItemIcon(key); render._imgCache[key] = c;
+      }
+      const bob = Math.sin(now * 5 + d.x) * 2.5;
+      ctx.drawImage(render._imgCache[key], d.x, d.y + bob, 16, 16);
+      void im;
+    });
+
+    // Враги
+    enemies.forEach(e => {
+      ctx.save();
+      if (e.kind.startsWith('slime')) {
+        ctx.fillStyle = e.flash > 0 ? '#fff' : e.col;
+        ctx.beginPath();
+        ctx.arc(e.x + e.w / 2, e.y + e.h, e.w / 2, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.fillRect(e.x + 6, e.y + 6, 3, 3);
+        ctx.fillRect(e.x + e.w - 9, e.y + 6, 3, 3);
+      } else {
+        ctx.fillStyle = e.flash > 0 ? '#fff' : '#334155';
+        ctx.fillRect(e.x + 2, e.y + 14, e.w - 4, 16);
+        ctx.fillStyle = e.flash > 0 ? '#fff' : '#1e293b';
+        ctx.fillRect(e.x + 3, e.y + 30, 5, 8);
+        ctx.fillRect(e.x + e.w - 8, e.y + 30, 5, 8);
+        ctx.fillStyle = e.flash > 0 ? '#fff' : e.col;
+        ctx.fillRect(e.x + 2, e.y, e.w - 4, 14);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(e.x + 5, e.y + 5, 3, 3);
+        ctx.fillRect(e.x + 11, e.y + 5, 3, 3);
+      }
+      if (e.hp < e.maxHp) {
+        ctx.fillStyle = '#0009'; ctx.fillRect(e.x, e.y - 7, e.w, 4);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(e.x, e.y - 7, e.w * (e.hp / e.maxHp), 4);
+      }
+      ctx.restore();
+    });
+
+    // Игрок
+    if (player.invuln <= 0 || Math.floor(now * 16) % 2 === 0) {
+      const px = player.x, py = player.y;
+      const leg = player.onGround ? Math.sin(player.walkAnim) * 4 : 3;
+      // Ноги
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(px + 3, py + 28, 5, 12 + (leg > 0 ? 0 : -2));
+      ctx.fillRect(px + 10, py + 28, 5, 12 + (leg < 0 ? 0 : -2));
+      // Тело
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(px + 2, py + 15, 14, 14);
+      // Голова
+      ctx.fillStyle = '#f6c7a0';
+      ctx.fillRect(px + 2, py + 2, 14, 13);
+      // Волосы
+      ctx.fillStyle = '#5c381f';
+      ctx.fillRect(px + 1, py, 16, 5);
+      // Глаз
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(px + (player.facing > 0 ? 11 : 4), py + 7, 3, 3);
+
+      // Предмет / взмах в руке
+      const sel = inv[selectedSlot];
+      if (sel) {
+        const key = sel.id;
+        if (!render._imgCache) render._imgCache = {};
+        if (!render._imgCache[key]) { const c = new Image(); c.src = getItemIcon(key); render._imgCache[key] = c; }
+        ctx.save();
+        ctx.translate(px + player.w / 2, py + 21);
+        const swingProg = player.swing > 0 ? 1 - player.swing / player.swingDur : 0;
+        const ang = player.swing > 0 ? (-1.2 + swingProg * 2.4) * player.facing : -0.25 * player.facing;
+        ctx.rotate(ang);
+        ctx.scale(player.facing, 1);
+        ctx.drawImage(render._imgCache[key], 2, -16, 22, 22);
+        ctx.restore();
+        if (sel.id === 'torch') {
+          glowList.push([px + player.w / 2, py + 12, 100, 'rgba(255, 185, 80, 0.2)']);
+        }
+      }
+    }
+
+    // Тёплое свечение
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [gx, gy, r, col] of glowList) {
+      const flick = r + Math.sin(now * 9 + gx) * 5;
+      const gr = ctx.createRadialGradient(gx, gy, 4, gx, gy, flick);
+      gr.addColorStop(0, col);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(gx - flick, gy - flick, flick * 2, flick * 2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Тень освещённости
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const l = lightMap[idx(x, y)];
+        if (l < 0.99) {
+          const dark = Math.min(0.92, (1 - l) * 0.94);
+          ctx.fillStyle = `rgba(6, 10, 22, ${dark.toFixed(2)})`;
+          ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
+      }
+    }
+
+    // Трещины добычи и курсор-рамка
+    if (playing) {
+      const mtx = Math.floor(mouse.worldX / TILE);
+      const mty = Math.floor(mouse.worldY / TILE);
+      const dist = Math.hypot((mtx * TILE + TILE / 2) - (player.x + player.w / 2), (mty * TILE + TILE / 2) - (player.y + player.h / 2));
+      if (inBounds(mtx, mty) && dist <= REACH_TILES * TILE) {
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(mtx * TILE + 1, mty * TILE + 1, TILE - 2, TILE - 2);
+      }
+      if (mining.prog > 0) {
+        const mx = mining.tx * TILE, my = mining.ty * TILE;
+        ctx.fillStyle = `rgba(0,0,0,${Math.min(0.65, mining.prog * 0.65)})`;
+        ctx.fillRect(mx, my, TILE, TILE);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(mx + 2, my + TILE - 5, (TILE - 4) * Math.min(1, mining.prog), 3);
+      }
+    }
+
+    // Частицы и всплывающий урон
+    particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, p.sz, p.sz);
+    });
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    floatTexts.forEach(f => {
+      ctx.globalAlpha = Math.min(1, f.life * 2);
+      ctx.fillStyle = '#000'; ctx.fillText(f.text, f.x + 1, f.y + 1);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+      ctx.globalAlpha = 1;
+    });
+
+    ctx.restore();
+  }
+
+  // ===== СОХРАНЕНИЯ (RLE + localStorage + JSON файл) =====
+  function rleEncode(arr) {
+    const out = [];
+    let cur = arr[0], cnt = 1;
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i] === cur) cnt++;
+      else { out.push(cur, cnt); cur = arr[i]; cnt = 1; }
+    }
+    out.push(cur, cnt);
+    return out;
+  }
+  function rleDecode(data, size) {
+    const out = new Uint8Array(size);
+    let p = 0;
+    for (let i = 0; i < data.length; i += 2) {
+      const val = data[i], cnt = data[i + 1];
+      out.fill(val, p, Math.min(size, p + cnt));
+      p += cnt;
+    }
+    return out;
+  }
+
+  function serializeWorld() {
+    return {
+      v: 1, seed, dayCount, worldTime,
+      surfaceMap: Array.from(surfaceMap),
+      fg: rleEncode(fg), bg: rleEncode(bg),
+      inv, selectedSlot,
+      player: { x: player.x, y: player.y, hp: player.hp, spawnX: player.spawnX, spawnY: player.spawnY }
+    };
+  }
+
+  function loadWorldData(d) {
+    if (!d || !Array.isArray(d.fg) || !Array.isArray(d.bg)) throw new Error('Неверный формат');
+    seed = d.seed || 1;
+    dayCount = d.dayCount || 1;
+    worldTime = d.worldTime || 0.28 * DAY_LENGTH;
+    fg = rleDecode(d.fg, WORLD_W * WORLD_H);
+    bg = rleDecode(d.bg, WORLD_W * WORLD_H);
+    if (Array.isArray(d.surfaceMap) && d.surfaceMap.length === WORLD_W) surfaceMap = Int16Array.from(d.surfaceMap);
+    inv = new Array(27).fill(null);
+    if (Array.isArray(d.inv)) {
+      for (let i = 0; i < 27; i++) {
+        const s = d.inv[i];
+        if (s && ITEMS[s.id] && s.qty > 0) inv[i] = { id: s.id, qty: s.qty };
+      }
+    }
+    selectedSlot = Math.max(0, Math.min(8, d.selectedSlot || 0));
+    if (d.player) {
+      player.x = Math.max(TILE, Math.min((WORLD_W - 2) * TILE, d.player.x || 0));
+      player.y = Math.max(0, Math.min((WORLD_H - 3) * TILE, d.player.y || 0));
+      player.hp = d.player.hp || 100;
+      player.spawnX = d.player.spawnX || player.x;
+      player.spawnY = d.player.spawnY || player.y;
+    }
+    enemies = []; drops = []; particles = []; floatTexts = [];
+    cam.x = player.x + player.w / 2 - viewW / 2;
+    cam.y = player.y + player.h / 2 - viewH / 2;
+    refreshUI();
+  }
+
+  function saveToLocal(silent = false) {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(serializeWorld()));
+      if (!silent) toast('Мир сохранён в браузер!');
+    } catch {
+      if (!silent) toast('Не удалось сохранить в браузер');
+    }
+  }
+
+  function hasLocalSave() {
+    try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; }
+  }
+
+  function exportFile() {
+    const blob = new Blob([JSON.stringify(serializeWorld())], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `terralite-day${dayCount}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Файл мира скачан!');
+  }
+
+  // ===== УПРАВЛЕНИЕ И СОБЫТИЯ =====
+  function showHUD() {
+    document.getElementById('hudLeft').style.display = 'flex';
+    document.getElementById('hudRight').style.display = 'flex';
+    document.getElementById('hotbarWrap').style.display = 'flex';
+    document.getElementById('startOverlay').style.display = 'none';
+    playing = true;
+    refreshUI();
+  }
+
+  window.addEventListener('keydown', e => {
+    if (!playing) return;
+    unlockAudio();
+    const k = e.code;
+    if (k === 'KeyA' || k === 'ArrowLeft') keys.left = true;
+    if (k === 'KeyD' || k === 'ArrowRight') keys.right = true;
+    if (k === 'KeyS' || k === 'ArrowDown') keys.down = true;
+    if (k === 'KeyW' || k === 'ArrowUp' || k === 'Space') { keys.jump = true; player.jumpBuf = 0.12; e.preventDefault(); }
+    if (k >= 'Digit1' && k <= 'Digit9') { selectedSlot = Number(k.slice(5)) - 1; refreshUI(); }
+    if (k === 'KeyC') toggleModal('craftModal');
+    if (k === 'KeyI' || k === 'KeyB' || k === 'Tab') { e.preventDefault(); toggleModal('invModal'); }
+    if (k === 'Escape') document.querySelectorAll('.modal-panel').forEach(p => p.classList.remove('open'));
+  });
+  window.addEventListener('keyup', e => {
+    const k = e.code;
+    if (k === 'KeyA' || k === 'ArrowLeft') keys.left = false;
+    if (k === 'KeyD' || k === 'ArrowRight') keys.right = false;
+    if (k === 'KeyS' || k === 'ArrowDown') keys.down = false;
+    if (k === 'KeyW' || k === 'ArrowUp' || k === 'Space') keys.jump = false;
+  });
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    unlockAudio();
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    if (e.button === 2) mouse.right = true;
+    else mouse.left = true;
+  });
+  window.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  window.addEventListener('pointerup', e => {
+    if (e.button === 2) mouse.right = false;
+    else mouse.left = false;
+  });
+  canvas.addEventListener('wheel', e => {
+    if (!playing) return;
+    e.preventDefault();
+    selectedSlot = (selectedSlot + (e.deltaY > 0 ? 1 : -1) + 9) % 9;
+    refreshUI();
+  }, { passive: false });
+
+  // Сенсорные кнопки
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) document.body.classList.add('touch');
+  document.querySelectorAll('[data-key]').forEach(btn => {
+    const k = btn.dataset.key;
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); unlockAudio();
+      if (k === 'jump') player.jumpBuf = 0.14;
+      else keys[k] = true;
+    });
+    const up = () => { if (k !== 'jump') keys[k] = false; };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+  });
+  document.getElementById('touchModeBtn').onclick = () => {
+    touchMode = touchMode === 'mine' ? 'place' : 'mine';
+    document.getElementById('touchModeBtn').textContent = touchMode === 'mine' ? '⛏ Копать' : '🧱 Ставить';
+  };
+
+  // Кнопки интерфейса
+  document.getElementById('btnCraft').onclick = () => toggleModal('craftModal');
+  document.getElementById('btnInv').onclick = () => toggleModal('invModal');
+  document.getElementById('btnMenu').onclick = () => toggleModal('menuModal');
+  document.getElementById('btnMute').onclick = () => {
+    muted = !muted;
+    document.getElementById('btnMute').textContent = muted ? '🔇' : '🔊';
+  };
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => toggleModal(b.dataset.close));
+  document.getElementById('btnSaveNow').onclick = () => saveToLocal(false);
+  document.getElementById('btnExport').onclick = exportFile;
+  document.getElementById('btnImport').onclick = () => document.getElementById('importFile').click();
+  document.getElementById('btnStartImport').onclick = () => document.getElementById('importFile').click();
+  document.getElementById('btnRespawn').onclick = () => {
+    player.x = player.spawnX; player.y = player.spawnY; player.vx = 0; player.vy = 0;
+    toggleModal('menuModal'); toast('Возврат на точку спавна');
+  };
+  document.getElementById('btnToggleTouch').onclick = () => document.body.classList.toggle('touch');
+  document.getElementById('btnDropSelected').onclick = () => {
+    const s = inv[selectedSlot];
+    if (!s) return;
+    spawnDrop(player.x + player.facing * 24, player.y + 8, s.id, s.qty);
+    inv[selectedSlot] = null;
+    refreshUI();
+  };
+  document.getElementById('btnNewWorld').onclick = () => {
+    if (confirm('Удалить текущий прогресс и сгенерировать новый мир?')) {
+      generateWorld(); saveToLocal(true); toggleModal('menuModal'); toast('Новый мир создан!');
+    }
+  };
+  document.getElementById('importFile').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        loadWorldData(JSON.parse(reader.result));
+        saveToLocal(true);
+        showHUD();
+        document.querySelectorAll('.modal-panel').forEach(p => p.classList.remove('open'));
+        toast('Мир загружен из файла!');
+      } catch {
+        toast('Ошибка: повреждённый файл сохранения');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  document.getElementById('btnStartNew').onclick = () => { unlockAudio(); generateWorld(); showHUD(); };
+  document.getElementById('btnContinue').onclick = () => {
+    unlockAudio();
+    try { loadWorldData(JSON.parse(localStorage.getItem(SAVE_KEY))); showHUD(); }
+    catch { generateWorld(); showHUD(); }
+  };
+
+  // ===== ЗАПУСК =====
+  resize();
+  buildTileTextures();
+  generateWorld(12345);
+  if (hasLocalSave()) document.getElementById('btnContinue').style.display = 'block';
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
